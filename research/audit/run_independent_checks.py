@@ -16,7 +16,7 @@ for nc,nt,grid in [(9,24,(17,21,17)),(17,24,(17,21,17)),(25,24,(17,21,17)),
  vals=interpolate_solution(sol,points)
  rows.append(dict(controls=nc,time_steps=nt,grid='x'.join(map(str,grid)),
       **{f'pd_{i}':float(v) for i,v in enumerate(vals)}))
-pd.DataFrame(rows).to_csv(ROOT/'audit/numerical_controls_time_rerun.csv',index=False)
+pd.DataFrame(rows).to_csv(ROOT/'audit/numerical_controls_time.csv',index=False)
 rows=[]
 for name,domain,grid in [
  ('baseline',((1,4),(.4,3.5),(.01,.35)),(21,25,19)),
@@ -26,5 +26,5 @@ for name,domain,grid in [
  vals=interpolate_solution(sol,points)
  rows.append(dict(name=name,domain=str(domain),grid='x'.join(map(str,grid)),
      **{f'pd_{i}':float(v) for i,v in enumerate(vals)}))
-pd.DataFrame(rows).to_csv(ROOT/'audit/numerical_domain_rerun.csv',index=False)
+pd.DataFrame(rows).to_csv(ROOT/'audit/numerical_domain.csv',index=False)
 print('Re-run complete: two CSVs written to audit/')

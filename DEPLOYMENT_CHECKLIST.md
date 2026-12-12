@@ -1,14 +1,12 @@
-# Deploy and reviewer handoff
+# Deployment and verification — IREF second revision
 
-- [ ] Upload the complete repository files, overwriting the old root `app.py` and `requirements.txt`; retain `research/` subfolders and `.npz` archive.
-- [ ] Keep Render's existing domain, connected GitHub repository and main branch; confirm Streamlit start command and build logs.
-- [ ] Compare the original scenario default: equity **8,000**, stressed equity **−12,061.25**, final NPL ratio **0.3109375**, final heuristic liquidity ratio **2.240625**.
-- [ ] In the HJB panel (separate default inputs), initial `w=8000/4500`, `λ=12300/15000=0.82`, `d=0.05`; model PD from the included solution is approximately **0.03905**. The HJB reference model is not the same balance-sheet shock as the original default.
-- [ ] Confirm all ten interactive Plotly figures render and explanations appear below each one.
-- [ ] Check stress inputs change the four scenario plots, and HJB regulatory inputs change the six HJB plots.
-- [ ] Test outside-domain inputs and verify that the dashboard displays **Outside domain** instead of extrapolating.
-- [ ] Ensure manuscript Data and Code Availability refers only to the GitHub repository (do not reveal the private dashboard deployment URL).
-- [ ] Run `python -m pytest -q tests research/tests/test_operational_model.py` and `python tests/ui_static_smoke.py` locally.
-- [ ] Tag the release and record an immutable Git commit and ZIP checksum for the journal.
-
-This package was checked without an actual Render deployment or browser automation. The separate `Streamlit` package was unavailable in the build container, so a Plotly-generating UI smoke test and source validation were used instead of claiming a live deployed-interface test.
+- Replace the working-tree contents with this release, preserving `.git` and any local credentials outside the repository. Do not retain obsolete scientific output files. Commit and push to the existing `main` branch after review.
+- Keep the existing Render Web Service, repository, domain https://insolvency-model.onrender.com/ and branch. Build command: `pip install -r requirements.txt`. Start command: `streamlit run app.py --server.address 0.0.0.0 --server.port $PORT --server.headless true`. Do not create a new service.
+- Check the Render build and deployment logs and open the existing domain. No live deployment was performed during archive preparation.
+- Original balance-sheet scenario defaults: initial equity 8,000; stressed equity −12,061.25; final NPL 0.3109375; final scenario SCO/SCI ratio 2.240625. These are not HJB probabilities.
+- Separate HJB default: w=8000/4500, inverse LCR=12300/15000=0.82, d=0.05; conditional probability 0.0392316157403 (display 3.9%).
+- Manuscript baseline: equity=80,000, minimum equity=60,000, NCOF=115,000, eligible HQLA=120,000, NPL=0.10; see the authoritative inputs in `research/model_outputs_v4/sample_bank_inputs.csv`. Verify PD and capital crossings against `sample_bank_assessments.json` and `research/audit/decision_bank_boundaries.csv`.
+- At reference liquidity capacity λ=2.50 (e.g. HQLA 15,000 and NCOF 37,500), PD is 100% and no continuing HJB policy is reported. An outside-domain nonabsorbed state must not be extrapolated.
+- Confirm the three tabs, all eleven default interactive Plotly charts, and the decision audit (3,904/88,536 category changes, 4.41%). Test altered input values and the threshold selector.
+- Run `python run_reproduction.py --verify`, `python -m pytest -q tests research/tests/test_operational_model.py` and `python tests/ui_static_smoke.py`.
+- Keep the existing manuscript dashboard address. Record the deployed Git commit; tag the reviewed release if desired.

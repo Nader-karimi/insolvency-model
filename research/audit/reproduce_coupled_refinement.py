@@ -20,4 +20,4 @@ for name,shape,steps,controls in [
  r=dict(run=name,nw=shape[0],nl=shape[1],nd=shape[2],time_steps=steps,controls=controls,
         elapsed_s=round(time.time()-t,2),**{f'PD_at_x{i+1}':round(float(v),6) for i,v in enumerate(vals)})
  print(r,flush=True); rows.append(r)
-pd.DataFrame(rows).to_csv(root/'audit/coupled_refinement_rerun.csv',index=False)
+pd.DataFrame(rows).to_csv(root/'audit/coupled_refinement.csv',index=False)

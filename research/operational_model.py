@@ -193,6 +193,27 @@ def minimum_feasible_controls(
     }
 
 
+def liquidity_capacity(p):
+    slack = p.stable_funding_buffer + p.sale_nsfr_relief*p.max_asset_sale
+    if slack < -1e-12: return -np.inf
+    b = min(p.max_borrowing, slack/p.borrowing_nsfr_weight) if p.borrowing_nsfr_weight > 0 else p.max_borrowing
+    return 1 + p.sale_liquidity_yield*p.max_asset_sale + max(0.,b)
+
+
+def liquidity_absorbed(liquidity, p):
+    """Infeasibility and the regular first-passage face for a nondegenerate diffusion."""
+    cap = liquidity_capacity(p)
+    liquidity = np.asarray(liquidity)
+    if p.sigma_liquidity > 0 or p.mu_liquidity > 0:
+        return liquidity >= cap - 1e-12
+    return liquidity > cap + 1e-12
+
+
+def absorbed_points(points, p):
+    points = np.asarray(points)
+    return (points[:,0] <= 1+1e-14) | liquidity_absorbed(points[:,1], p)
+
+
 def _trilinear(
     grids: tuple[np.ndarray, np.ndarray, np.ndarray],
     values: np.ndarray,
@@ -233,13 +254,16 @@ def interpolate_solution(
     values = getattr(solution, field)
     if callable(values):
         values = values()
-    return _trilinear(
+    result = _trilinear(
         (solution.wealth_grid, solution.liquidity_grid, solution.credit_grid),
         np.asarray(values), np.asarray(points, dtype=float), absorbing_wealth=(field == "survival_probability"),
     )
+    if field in ("default_probability", "survival_probability"):
+        result[absorbed_points(points, solution.parameters)] = 1.0 if field == "default_probability" else 0.0
+    return result
 
 
-def solve_survival_hjb(
+def solve_survival_hjb_direct(
     params: OperationalParameters | None = None,
     n_wealth: int = 25,
     n_liquidity: int = 29,
@@ -277,7 +301,7 @@ def solve_survival_hjb(
     shape = (n_wealth, n_liquidity, n_credit)
     survival = np.ones(shape, dtype=float)
     survival[0, :, :] = 0.0
-    survival[:, ~feasible_state, :] = 0.0
+    survival[:, ~feasible_state | liquidity_absorbed(liquidity_grid, params), :] = 0.0
     optimal_sale = np.full(shape, np.nan)
     optimal_borrowing = np.full(shape, np.nan)
 
@@ -320,7 +344,9 @@ def solve_survival_hjb(
                 points = np.column_stack([
                     np.exp(next_log_w), np.exp(next_log_l), np.exp(next_log_d),
                 ])
-                expected += probability * _trilinear(grids, survival, points)
+                next_value = _trilinear(grids, survival, points)
+                next_value[absorbed_points(points, params)] = 0.0
+                expected += probability * next_value
             expected[~feasible_flat] = -1.0
             improve = expected > best
             best[improve] = expected[improve]
@@ -328,7 +354,7 @@ def solve_survival_hjb(
             best_borrow[improve] = b_state[improve]
         survival = np.clip(best.reshape(shape), 0.0, 1.0)
         survival[0, :, :] = 0.0
-        survival[:, ~feasible_state, :] = 0.0
+        survival[:, ~feasible_state | liquidity_absorbed(liquidity_grid, params), :] = 0.0
         optimal_sale = best_sale.reshape(shape)
         optimal_borrowing = best_borrow.reshape(shape)
 
@@ -346,6 +372,24 @@ def solve_survival_hjb(
     )
 
 
+def solve_survival_hjb(params=None, n_wealth=25, n_liquidity=29, n_credit=23, n_controls=17,
+                       domain=((1.,4.),(.4,3.5),(.01,.35))):
+    """Sparse caching of the same cubature recursion."""
+    try:
+        from .cached_solver import solve_cached
+    except ImportError:
+        from cached_solver import solve_cached
+    return solve_cached(params or OperationalParameters(),(n_wealth,n_liquidity,n_credit),n_controls,domain)[0]
+
+
+def capital_boundary(wealth, probabilities, target):
+    idx = np.flatnonzero(probabilities <= target)
+    if not len(idx): return None
+    k = idx[0]
+    if k == 0: return float(wealth[0])
+    return float(wealth[k-1]+(wealth[k]-wealth[k-1])*(probabilities[k-1]-target)/(probabilities[k-1]-probabilities[k]))
+
+
 def _first_target(candidates: np.ndarray, probabilities: np.ndarray, target: float) -> float | None:
     indices = np.flatnonzero(probabilities <= target)
     return float(candidates[indices[0]]) if len(indices) else None
@@ -361,6 +405,53 @@ def _policy_at(solution: SurvivalSolution, point: np.ndarray) -> tuple[float, fl
         np.nan_to_num(solution.optimal_borrowing), point[None, :], absorbing_wealth=False,
     )[0]
     return float(sale), float(borrowing)
+
+
+def _constraint_margins(sale: float, borrowing: float, liquidity: float,
+                        params: OperationalParameters) -> tuple[float, float]:
+    """Slack of the two *model* inequalities for one chosen control pair."""
+    return (
+        1.0 + borrowing + params.sale_liquidity_yield * sale - liquidity,
+        params.stable_funding_buffer + params.sale_nsfr_relief * sale
+        - params.borrowing_nsfr_weight * borrowing,
+    )
+
+
+def feasible_policy_adjustment(
+    interpolated_sale: float, liquidity_state: float, params: OperationalParameters,
+) -> dict[str, float | bool]:
+    """Make a reference-grid sale choice feasible at the exact liquidity coordinate.
+
+    The operation is a *constraint repair*, not a re-solve of the HJB and not an
+    assertion of pointwise optimality. The selected borrowing is the smallest
+    admissible for the retained sale; it may be different from the interpolated
+    (and possibly infeasible) borrowing amount.
+    """
+    minimum = minimum_feasible_controls(liquidity_state, params)
+    if not minimum['feasible']:
+        return {'feasible': False, 'asset_sale': float('nan'),
+                'borrowing': float('nan'), 'liquidity_margin': float('nan'),
+                'funding_margin': float('nan')}
+    sale_hint = float(interpolated_sale) if np.isfinite(interpolated_sale) else 0.0
+    sale = min(params.max_asset_sale, max(0.0, sale_hint, float(minimum['asset_sale'])))
+    borrowing = max(0.0, liquidity_state - 1.0 - params.sale_liquidity_yield * sale)
+    lm, fm = _constraint_margins(sale, borrowing, liquidity_state, params)
+    ok = (lm >= -1e-9 and fm >= -1e-9 and
+          0 <= sale <= params.max_asset_sale + 1e-9 and
+          0 <= borrowing <= params.max_borrowing + 1e-9)
+    return {'feasible': bool(ok), 'asset_sale': sale, 'borrowing': borrowing,
+            'liquidity_margin': lm, 'funding_margin': fm}
+
+
+def probability_category(pd: float, params: OperationalParameters) -> str:
+    """Disjoint probability-only categories; current breaches are separate flags."""
+    if not 0.0 <= pd <= 1.0:
+        raise ValueError("PD must be in [0,1]")
+    if pd >= params.insolvency_region_pd:
+        return "insolvency_region"
+    if pd >= params.warning_pd:
+        return "warning"
+    return "safe"
 
 
 def evaluate_bank(
@@ -391,35 +482,38 @@ def evaluate_bank(
         np.clip(raw_point[2], solution.credit_grid[0], solution.credit_grid[-1]),
     ])
     pd_current = float(interpolate_solution(solution, point[None, :], "default_probability")[0])
-    feasibility = minimum_feasible_controls(bank.liquidity_state, params)
+    # The saved value function was solved with FIXED reference parameters.
+    # In particular, its stored grid optimizer must not be attributed to the
+    # distinct bank-specific ASF/RSF slack or control-capacity limits.
+    bank_params = parameters_from_bank(bank, params)
+    feasibility = minimum_feasible_controls(bank.liquidity_state, bank_params)
     sale_ratio, borrow_ratio = _policy_at(solution, point)
+    reference_repaired = feasible_policy_adjustment(sale_ratio, bank.liquidity_state, params)
+    bank_repaired = feasible_policy_adjustment(sale_ratio, bank.liquidity_state, bank_params)
     hard_equity_breach = bank.equity <= bank.minimum_required_equity
     lcr_breach, nsfr_breach = bank.lcr < 1.0, bank.nsfr < 1.0
     control_infeasible = not bool(feasibility["feasible"])
     regulatory_breach = hard_equity_breach or lcr_breach or nsfr_breach or control_infeasible
 
-    if hard_equity_breach or control_infeasible:
-        region = "critical"
-        label = "Hard threshold/control infeasibility"
-    elif pd_current >= params.insolvency_region_pd:
-        region = "insolvency_region"
-        label = "Model-implied insolvency region"
-    elif regulatory_breach or pd_current >= params.warning_pd:
-        region = "warning"
-        label = "Warning/regulatory remediation region"
-    else:
-        region = "safe"
-        label = "Model-implied safe region"
+    # Probability category is independent of current bank-input breaches.
+    # A hard event under reference parameters is assigned probability one.
+    reference_absorbed = bool(absorbed_points(point[None, :], params)[0])
+    if reference_absorbed:
+        pd_current = 1.0
+    region = probability_category(pd_current, params)
+    label = {"safe": "Low-risk reference-HJB region",
+             "warning": "Warning reference-HJB region",
+             "insolvency_region": "High-risk reference-HJB region"}[region]
 
     # Capital-only action.
-    w_candidates = np.linspace(max(point[0], 1.0), solution.wealth_grid[-1], 240)
+    w_candidates = np.r_[point[0], solution.wealth_grid[solution.wealth_grid > point[0]]]
     w_points = np.column_stack([
         w_candidates,
         np.full_like(w_candidates, point[1]),
         np.full_like(w_candidates, point[2]),
     ])
     w_pd = interpolate_solution(solution, w_points, "default_probability")
-    target_w = _first_target(w_candidates, w_pd, target_pd)
+    target_w = capital_boundary(w_candidates, w_pd, target_pd)
     capital_injection = None if target_w is None else max(
         0.0, target_w * bank.minimum_required_equity - bank.equity,
     )
@@ -508,24 +602,39 @@ def evaluate_bank(
         "region": region,
         "region_label": label,
         "regulatory_breach": regulatory_breach,
+        "reference_absorbed": reference_absorbed,
+        "bank_input_hard_event": hard_equity_breach or control_infeasible,
         "breaches": {
             "equity": hard_equity_breach,
             "lcr": lcr_breach,
             "nsfr": nsfr_breach,
             "control_infeasible": control_infeasible,
         },
-        "optimal_policy": {
-            "asset_sale_ratio_to_hqla": sale_ratio,
-            "borrowing_ratio_to_hqla": borrow_ratio,
-            "asset_sale_amount": sale_ratio * bank.hqla,
-            "borrowing_amount": borrow_ratio * bank.hqla,
+        "reference_policy_diagnostic": {
+            "interpolated_grid_sale": sale_ratio,
+            "interpolated_grid_borrowing": borrow_ratio,
+            "reference_constraint_repaired": reference_repaired,
+            "interpretation": "Grid interpolation is not necessarily admissible and is not a pointwise HJB reoptimization.",
+        },
+        "bank_specific_control_feasibility": {
+            "feasible": bool(feasibility['feasible']),
+            "stable_funding_slack": bank_params.stable_funding_buffer,
+            "maximum_sale_to_hqla": bank_params.max_asset_sale,
+            "maximum_borrowing_to_hqla": bank_params.max_borrowing,
+            "minimum_sale_pair": feasibility,
+            "sale_preserving_feasible_pair": bank_repaired,
+            "minimum_sale_amount": (float(feasibility['asset_sale']) * bank.hqla
+                if feasibility['feasible'] else None),
+            "borrowing_associated_with_minimum_sale_amount": (
+                float(feasibility['borrowing']) * bank.hqla if feasibility['feasible'] else None),
+            "explanation": "Bank-input algebraic constraint check only; no bank-specific HJB optimization or default recalibration.",
         },
         "minimum_regulatory_actions": {
             "immediate_hqla_gap": immediate_hqla_gap,
             "stable_funding_increase": stable_funding_increase,
             "minimum_feasible_asset_sale": feasibility["asset_sale"] * bank.hqla
                 if feasibility["feasible"] else None,
-            "minimum_feasible_borrowing": feasibility["borrowing"] * bank.hqla
+            "borrowing_paired_with_minimum_sale": feasibility["borrowing"] * bank.hqla
                 if feasibility["feasible"] else None,
         },
         "exit_actions_to_target_pd": {
@@ -547,9 +656,10 @@ def evaluate_bank(
         },
         "domain_flags": domain_flags,
         "interpretation_warning": (
-            "Model-implied screening result; not a legal insolvency declaration, "
-            "supervisory rating, or investment recommendation. Re-estimate parameters "
-            "and independently validate before high-stakes use."
+            "Conditional, frozen-reference-surface diagnostic. Bank-specific LCR/NSFR "
+            "slack and capacities are checked separately; the reported HJB risk and "
+            "reference-grid policy are NOT calibrated or reoptimized for this bank. "
+            "No legal insolvency determination or implementable policy recommendation."
         ),
     }
 

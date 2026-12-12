@@ -21,6 +21,7 @@ from operational_model import (
     SurvivalSolution,
     _trilinear,
     evaluate_bank,
+    feasible_policy_adjustment,
     interpolate_solution,
     save_solution,
     solve_survival_hjb,
@@ -258,34 +259,9 @@ def sample_banks() -> tuple[BankInputs, BankInputs]:
 
 
 def make_workflow_figure() -> None:
-    fig, ax = plt.subplots(figsize=(11.5, 6.8))
-    ax.set_xlim(0, 12); ax.set_ylim(0, 7); ax.axis("off")
-    boxes = [
-        (0.4, 4.7, 2.5, 1.25, "BANK INPUTS", "Equity, HQLA, NCOF\nASF/RSF, loans, NPL", "#E8F0FF"),
-        (3.35, 4.7, 2.5, 1.25, "NORMALIZATION", "w = E/Emin\nlambda = NCOF/HQLA; d = NPL/L", "#E6F8FA"),
-        (6.3, 4.7, 2.5, 1.25, "3D SURVIVAL HJB", "Absorbing boundary at w=1\nLCR/NSFR feasible controls", "#FFF3D9"),
-        (9.25, 4.7, 2.3, 1.25, "VALIDATION", "Grid/time refinement\nmonotonicity and bounds", "#F1EAFE"),
-        (2.0, 1.6, 2.8, 1.35, "RISK DIAGNOSIS", "PD and survival horizon\nsafe / warning / model region", "#EAF8F1"),
-        (5.05, 1.6, 2.8, 1.35, "OPTIMAL POLICY", "Borrowing and asset sales\nregulatory feasibility", "#FFF0E9"),
-        (8.1, 1.6, 2.8, 1.35, "EXIT PLAN", "Capital, HQLA, NPL reduction\nminimum-effort combination", "#FCEAEC"),
-    ]
-    for x, y, w, h, title, body, color in boxes:
-        patch = FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.03,rounding_size=0.12",
-                               linewidth=1.3, edgecolor=NAVY, facecolor=color)
-        ax.add_patch(patch)
-        ax.text(x+w/2, y+h*.68, title, ha="center", va="center", color=NAVY, weight="bold", fontsize=10.5)
-        ax.text(x+w/2, y+h*.34, body, ha="center", va="center", color="#34445C", fontsize=8.5, linespacing=1.35)
-    for x1, y1, x2, y2 in [
-        (2.9,5.32,3.35,5.32),(5.85,5.32,6.3,5.32),(8.8,5.32,9.25,5.32),
-        (7.55,4.7,3.4,2.95),(7.55,4.7,6.45,2.95),(7.55,4.7,9.5,2.95),
-    ]:
-        ax.add_patch(FancyArrowPatch((x1,y1),(x2,y2),arrowstyle="-|>",mutation_scale=13,
-                                     linewidth=1.3,color="#52657E",connectionstyle="arc3,rad=0"))
-    ax.text(6, 6.6, "Reproducible bank-insolvency monitoring architecture", ha="center",
-            fontsize=17, weight="bold", color=NAVY)
-    ax.text(6, 6.22, "Mathematical model, numerical verification and bank-facing remediation in one auditable workflow",
-            ha="center", fontsize=10, color="#52657E")
-    savefig("01_model_workflow.png", fig)
+    """Figure 1: code-defined schematic, shared with the reviewer replay script."""
+    from reproduce_figure1 import build_figure
+    build_figure(FIG / "01_model_workflow.png")
 
 
 def plot_risk_slices(solution: SurvivalSolution) -> None:
@@ -331,19 +307,17 @@ def plot_boundary_surface(solution: SurvivalSolution, boundary: pd.DataFrame) ->
 
 def plot_policy_map(solution: SurvivalSolution, wealth: float = 1.35) -> None:
     L, D = np.meshgrid(solution.liquidity_grid, solution.credit_grid, indexing="ij")
-    points = np.column_stack([np.full(L.size, wealth), L.ravel(), D.ravel()])
-    pd_slice = interpolate_solution(solution, points, "default_probability").reshape(L.shape)
-    sale = _trilinear((solution.wealth_grid, solution.liquidity_grid, solution.credit_grid),
-                      np.nan_to_num(solution.optimal_asset_sale), points, False).reshape(L.shape)
-    borrow = _trilinear((solution.wealth_grid, solution.liquidity_grid, solution.credit_grid),
-                        np.nan_to_num(solution.optimal_borrowing), points, False).reshape(L.shape)
-    feasible = np.array([
-        solution.feasible[:, np.argmin(abs(solution.liquidity_grid-l)), :].any()
-        for l in L.ravel()
-    ]).reshape(L.shape)
+    iw = int(np.argmin(abs(solution.wealth_grid - wealth)))
+    pd_slice = solution.default_probability[iw]
+    # Regimes on the NEAREST wealth-grid node; avoid interpolating discrete
+    # controls because their convex interpolation need not be feasible.
+    iw = int(np.argmin(abs(solution.wealth_grid - wealth)))
+    sale = np.nan_to_num(solution.optimal_asset_sale[iw, :, :], nan=0.0)
+    borrow = np.nan_to_num(solution.optimal_borrowing[iw, :, :], nan=0.0)
+    feasible = solution.feasible[iw, :, :].copy()
     regime = np.zeros(L.shape, dtype=int)
-    regime[borrow > .01] = 1
-    regime[sale > .01] = 2
+    regime[borrow > 1e-12] = 1
+    regime[sale > 1e-12] = 2
     regime[~feasible] = 3
     cmap = ListedColormap([GREEN, BLUE, AMBER, "#4D5666"])
     fig, ax = plt.subplots(figsize=(9.2, 5.8))
@@ -352,7 +326,7 @@ def plot_policy_map(solution: SurvivalSolution, wealth: float = 1.35) -> None:
     ax.axvline(1, color=NAVY, ls="--", lw=1.2)
     ax.set_xlabel("Liquidity state λ = inverse LCR")
     ax.set_ylabel("Credit state d")
-    ax.set_title(f"Optimal regulatory-control regimes at w = {wealth:.2f}", color=NAVY)
+    ax.set_title(f"Reference-grid HJB regimes at w = {solution.wealth_grid[iw]:.5f}", color=NAVY)
     handles = [plt.Line2D([0],[0],marker='s',ls='',color=c,markersize=10,label=l) for c,l in zip(
         [GREEN,BLUE,AMBER,"#4D5666"],["No active action","Borrowing","Asset sale / mixed","Infeasible control set"])]
     handles += [plt.Line2D([0],[0],color="white",lw=2,label="PD = 20%"),plt.Line2D([0],[0],color=CORAL,lw=2,label="PD = 50%")]
@@ -371,10 +345,11 @@ def deterministic_trajectory(solution: SurvivalSolution) -> pd.DataFrame:
     for month in range(13):
         for label, state in states.items():
             pd_now = float(interpolate_solution(solution, state[None,:], "default_probability")[0])
-            sale = float(_trilinear((solution.wealth_grid,solution.liquidity_grid,solution.credit_grid),
-                                    np.nan_to_num(solution.optimal_asset_sale),state[None,:],False)[0])
-            borrow = float(_trilinear((solution.wealth_grid,solution.liquidity_grid,solution.credit_grid),
-                                      np.nan_to_num(solution.optimal_borrowing),state[None,:],False)[0])
+            sale_interp = float(_trilinear(
+                (solution.wealth_grid, solution.liquidity_grid, solution.credit_grid),
+                np.nan_to_num(solution.optimal_asset_sale),state[None,:],False)[0])
+            repaired = feasible_policy_adjustment(sale_interp, float(state[1]), solution.parameters)
+            sale,borrow = float(repaired['asset_sale']),float(repaired['borrowing'])
             rows.append({"month":month,"path":label,"wealth":state[0],"liquidity":state[1],"credit":state[2],"pd":pd_now,"sale":sale,"borrowing":borrow})
         if month == 12:
             break
@@ -391,8 +366,13 @@ def deterministic_trajectory(solution: SurvivalSolution) -> pd.DataFrame:
                 l *= .78
                 d *= .82
             point=np.array([w,l,d])
-            sale=float(_trilinear((solution.wealth_grid,solution.liquidity_grid,solution.credit_grid),np.nan_to_num(solution.optimal_asset_sale),point[None,:],False)[0])
-            borrow=float(_trilinear((solution.wealth_grid,solution.liquidity_grid,solution.credit_grid),np.nan_to_num(solution.optimal_borrowing),point[None,:],False)[0])
+            sale_interp=float(_trilinear(
+                (solution.wealth_grid,solution.liquidity_grid,solution.credit_grid),
+                np.nan_to_num(solution.optimal_asset_sale),point[None,:],False)[0])
+            repaired=feasible_policy_adjustment(sale_interp,float(l),solution.parameters)
+            if not repaired['feasible']:
+                raise RuntimeError('Illustrative path reached an infeasible model control state')
+            sale=float(repaired['asset_sale']);borrow=float(repaired['borrowing'])
             p=solution.parameters
             drift=p.asset_return-p.liquidity_cost*max(l-1,0)-p.credit_loss_severity*d-p.borrowing_cost*borrow-p.sale_discount*sale-.5*p.market_illiquidity*sale**2
             w=max(1.001,w*np.exp((drift-.5*p.wealth_volatility**2)*dt))
@@ -485,30 +465,34 @@ def plot_sensitivity(table: pd.DataFrame) -> None:
     savefig("09_parameter_sensitivity.png",fig)
 
 
-def plot_exit_actions(assessment: dict) -> None:
-    actions=assessment["exit_actions_to_target_pd"]
-    values=[
-        actions["capital_only"]["capital_injection"],
-        actions["liquidity_only"]["hqla_increase"],
-        actions["credit_only"]["npl_reduction"],
-    ]
-    labels=["Capital injection","HQLA increase","NPL reduction"]
+def plot_exit_actions() -> None:
+    """Both synthetic banks; use the same interpolated capital crossing on every mesh."""
+    j=json.loads((OUT/'sample_bank_assessments.json').read_text())
+    boundaries=pd.read_csv(ROOT/'audit/decision_bank_boundaries.csv')
     fig,axes=plt.subplots(1,2,figsize=(11.8,4.7))
-    plotted=[0 if v is None else v for v in values]
-    bars=axes[0].barh(labels,plotted,color=[BLUE,CYAN,CORAL])
-    axes[0].invert_yaxis(); axes[0].set_xlabel("Million rials")
-    axes[0].set_title("Single-action requirement to reach target PD")
-    for bar,v in zip(bars,values):
-        label="Not sufficient alone" if v is None else f"{v:,.0f}"
-        axes[0].text(bar.get_width()+max(plotted+[1])*.02,bar.get_y()+bar.get_height()/2,label,va="center",fontsize=8.5)
-    combo=actions["combined_minimum_effort"] or {"capital_injection":0,"hqla_increase":0,"npl_reduction":0}
-    combo_vals=[combo["capital_injection"],combo["hqla_increase"],combo["npl_reduction"]]
-    axes[1].bar(["Capital","HQLA","NPL cure"],combo_vals,color=[BLUE,CYAN,CORAL])
-    axes[1].set_ylabel("Million rials"); axes[1].set_title("Minimum normalized-effort combination")
-    for i,v in enumerate(combo_vals): axes[1].text(i,v+max(combo_vals+[1])*.02,f"{v:,.0f}",ha="center",fontsize=8.5)
-    fig.suptitle("Actionable exit plan generated from the monotone HJB surface",color=NAVY,fontsize=14,weight="bold")
-    fig.subplots_adjust(top=.82,wspace=.32)
-    savefig("10_exit_action_plan.png",fig)
+    xs=np.arange(3); width=.34
+    for k,(name,color,initial) in enumerate([('Baseline',BLUE,80000),('Adverse',CORAL,66000)]):
+        r=boundaries[(boundaries.bank==name)&(boundaries.threshold==.2)].iloc[0]
+        vals=np.array([r.w_production,r.w_C3,r.w_C4])*60000-initial
+        xx=xs+(k-.5)*width
+        for x,v in zip(xx,vals):
+            if np.isfinite(v):
+                axes[0].bar(x,v,width,color=color,label=name if x==xx[0] else None)
+                axes[0].text(x,v+1600,f'{v:,.0f}',ha='center',fontsize=8)
+            else:
+                axes[0].text(x,1300,'N/A',ha='center',color=color,fontsize=8,weight='bold')
+        axes[0].plot([],[],color=color,lw=6,label=name) if not np.isfinite(vals[0]) else None
+    axes[0].set_xticks(xs,['Production','C3','C4']); axes[0].set_ylabel('Million rials'); axes[0].set_ylim(0,76000)
+    axes[0].set_title('(a) Capital-only 20% target'); axes[0].legend(loc='upper left',fontsize=9)
+    for k,(name,color) in enumerate([('baseline',BLUE),('adverse',CORAL)]):
+        c=j[name]['exit_actions_to_target_pd']['combined_minimum_effort']; vals=[c['capital_injection'],c['hqla_increase'],c['npl_reduction']]
+        xx=xs+(k-.5)*width; axes[1].bar(xx,vals,width,color=color,label=name.capitalize())
+        for x,v in zip(xx,vals): axes[1].text(x,v+900,f'{v:,.0f}',ha='center',fontsize=8)
+    axes[1].set_xticks(xs,['Capital','HQLA','NPL cure']); axes[1].set_ylim(0,49000)
+    axes[1].set_title('(b) Joint grid-score shifts, production only'); axes[1].set_ylabel('Million rials'); axes[1].legend(fontsize=8)
+    fig.suptitle('Static initial-state targets and numerical sensitivity',color=NAVY,fontsize=13,weight='bold')
+    fig.subplots_adjust(top=.82,wspace=.31,bottom=.15)
+    savefig('10_exit_action_plan.png',fig)
 
 
 def plot_public_bank_panel() -> None:
@@ -522,8 +506,8 @@ def plot_public_bank_panel() -> None:
         np.isclose(frame[key], ratio, atol=1e-9, rtol=1e-9)
     n_dropped = int((~valid).sum())
     frame.loc[~valid, key] = np.nan
-    bank_labels = {"وبصادر": "Saderat Iran", "وبملت": "Mellat", "وتجارت": "Tejarat",
-                   "ونوین": "Eghtesad Novin", "وپارس": "Parsian", "وپاسار": "Pasargad"}
+    bank_labels = {"\u0648\u0628\u0635\u0627\u062f\u0631": "Saderat Iran", "\u0648\u0628\u0645\u0644\u062a": "Mellat", "\u0648\u062a\u062c\u0627\u0631\u062a": "Tejarat",
+                   "\u0648\u0646\u0648\u06cc\u0646": "Eghtesad Novin", "\u0648\u067e\u0627\u0631\u0633": "Parsian", "\u0648\u067e\u0627\u0633\u0627\u0631": "Pasargad"}
     fig, axes = plt.subplots(1, 2, figsize=(13, 4.8))
     for symbol, group in frame.groupby("symbol", sort=False):
         group = group.sort_values("jalali_year")
@@ -581,12 +565,10 @@ def main() -> None:
     make_workflow_figure(); plot_risk_slices(primary); plot_boundary_surface(primary,b50)
     plot_policy_map(primary)
     plot_surrogate(surrogate_validation,surrogate_metrics); plot_convergence(convergence)
-    plot_sensitivity(sensitivity); plot_exit_actions(baseline_assessment); plot_public_bank_panel()
+    plot_sensitivity(sensitivity); plot_public_bank_panel()
     from reproduce_figure6 import build_figure as build_figure6
     from reproduce_figure7 import build_figure as build_figure7
     build_figure6(); build_figure7()
-    from reproduce_dashboard_default import generate as build_dashboard_default_figure
-    build_dashboard_default_figure()
     print(json.dumps(summary,indent=2))
 
 

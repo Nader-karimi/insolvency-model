@@ -33,7 +33,7 @@ def generate(output=None, json_output=None):
     settings={**asdict(s),'default_results':r,'score_coefficients':
       {'w1':0.4,'w2':0.6,'w3':0.8,'p':1.5,'q':1.2,'r':1.1,'s':1.1,'lambda_c':1.5,'d_c':0.20,'score_threshold':1.0},
       'interpretation':'Illustrative scenario score, NOT the HJB solution or official regulatory insolvency'}
-    output=Path(output or ROOT/'research/paper_assets/v4/12_dashboard_default_scenario.png')
+    output=Path(output or ROOT/'dashboard_assets/dashboard_default_scenario.png')
     json_output=Path(json_output or ROOT/'research/dashboard_default_scenario_results.json')
     output.parent.mkdir(parents=True,exist_ok=True)
     json_output.write_text(json.dumps(settings,indent=2)+'\n',encoding='utf-8')

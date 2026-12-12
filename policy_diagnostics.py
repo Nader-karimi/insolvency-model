@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from math import isfinite
 import numpy as np
-from research.operational_model import minimum_feasible_controls
+from research.operational_model import minimum_feasible_controls, absorbed_points
 from hjb_dashboard import in_domain
 
 
@@ -48,7 +48,7 @@ def policy_diagnostic(solution, w, lam, d):
     the exact-state optimal HJB control.
     """
     params=solution.parameters
-    if not in_domain(solution,w,lam,d) or w <= 1:
+    if not in_domain(solution,w,lam,d) or bool(absorbed_points(np.array([[w,lam,d]]),params)[0]):
         return None
     minimum=minimum_feasible_controls(lam,params)
     if not minimum['feasible']:
@@ -58,7 +58,7 @@ def policy_diagnostic(solution, w, lam, d):
     point=tuple(float(g[i]) for g,i in zip(axes,ix))
     grid_sale=float(solution.optimal_asset_sale[ix])
     grid_borrow=float(solution.optimal_borrowing[ix])
-    if not all(map(isfinite,(grid_sale,grid_borrow))) or not bool(solution.feasible[ix]):
+    if not all(map(isfinite,(grid_sale,grid_borrow))) or not bool(solution.feasible[ix]) or bool(absorbed_points(np.array([point]),params)[0]):
         return {'grid_state':point,'grid_policy':None,'candidate':None,'minimum':minimum}
     grid_margins=control_slacks(point[1],params,grid_sale,grid_borrow)
     grid_policy={'sale':grid_sale,'borrowing':grid_borrow,'margins':grid_margins}

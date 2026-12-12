@@ -38,7 +38,7 @@
     "insolvency_region_pd": 0.5
   },
   "numerical_diagnostics": {
-    "probability_min": 4.507522644026096e-08,
+    "probability_min": 5.1644971188480326e-08,
     "probability_max": 1.0,
     "wealth_monotonicity_share": 1.0,
     "liquidity_monotonicity_share": 1.0,
@@ -50,35 +50,35 @@
     "feature_count": 20,
     "train_n": 13340,
     "test_n": 3335,
-    "test_rmse": 0.025583665779414524,
-    "test_mae": 0.01853413175214586,
-    "test_max_absolute_error": 0.09957221502999603,
-    "test_r_squared": 0.9959239419373035,
-    "test_boundary_auc": 0.9998216559747491,
-    "test_boundary_accuracy": 0.9874062968515742,
-    "test_false_negative_rate": 0.0014903129657228018,
+    "test_rmse": 0.024155198248643876,
+    "test_mae": 0.017854659452953083,
+    "test_max_absolute_error": 0.09277577281368576,
+    "test_r_squared": 0.9963944249828633,
+    "test_boundary_auc": 0.9999789631722651,
+    "test_boundary_accuracy": 0.9979010494752624,
+    "test_false_negative_rate": 0.0028551034975017845,
     "optimizer_success": true,
     "coefficients": [
-      2.417348023566667,
-      -14.237414058017755,
-      -0.08439960797195478,
-      0.2382724898754194,
-      11.737548149935375,
-      1.661247990839783,
-      0.13381047513379338,
-      2.7173464299502115,
-      -0.17661073188931842,
-      -0.04127624288764815,
-      -3.636674929993735,
-      1.7356372276055598,
-      0.019924696455602173,
-      -0.29977382523647617,
-      0.04530145442038577,
-      1.1914165785445523,
-      -0.04106546362636956,
-      -0.10485402119951157,
-      -0.038336528419244224,
-      -0.11772935364242992
+      2.406921599238552,
+      -14.204154103778338,
+      -0.06817383079246725,
+      0.237788293695914,
+      11.822494685803793,
+      1.755769177544483,
+      0.13276353035895214,
+      2.879619045503591,
+      -0.18465407777377954,
+      -0.04695011604897384,
+      -3.6772552574695525,
+      1.7662753293539073,
+      0.01974898044359116,
+      -0.354883234817076,
+      0.04835087459472753,
+      1.1615035351102054,
+      -0.03950656761684605,
+      -0.10385434114493275,
+      -0.040377886015992556,
+      -0.112939657167312
     ]
   },
   "baseline_assessment": {
@@ -94,34 +94,63 @@
       "nsfr": 1.1,
       "equity_to_minimum": 1.3333333333333333
     },
-    "default_probability": 0.3702438930995984,
-    "survival_probability": 0.6297561069004016,
+    "default_probability": 0.3706722094006384,
+    "survival_probability": 0.6293277905993616,
     "region": "warning",
-    "region_label": "Warning/regulatory remediation region",
+    "region_label": "Warning reference-HJB region",
     "regulatory_breach": false,
+    "reference_absorbed": false,
+    "bank_input_hard_event": false,
     "breaches": {
       "equity": false,
       "lcr": false,
       "nsfr": false,
       "control_infeasible": false
     },
-    "optimal_policy": {
-      "asset_sale_ratio_to_hqla": 0.0,
-      "borrowing_ratio_to_hqla": 0.003631060670884754,
-      "asset_sale_amount": 0.0,
-      "borrowing_amount": 435.72728050617053
+    "reference_policy_diagnostic": {
+      "interpolated_grid_sale": 0.0,
+      "interpolated_grid_borrowing": 0.003631060670884754,
+      "reference_constraint_repaired": {
+        "feasible": true,
+        "asset_sale": 0.0,
+        "borrowing": 0.0,
+        "liquidity_margin": 0.04166666666666663,
+        "funding_margin": 0.1
+      },
+      "interpretation": "Grid interpolation is not necessarily admissible and is not a pointwise HJB reoptimization."
+    },
+    "bank_specific_control_feasibility": {
+      "feasible": true,
+      "stable_funding_slack": 0.10000000000000009,
+      "maximum_sale_to_hqla": 1.0,
+      "maximum_borrowing_to_hqla": 0.7,
+      "minimum_sale_pair": {
+        "feasible": true,
+        "asset_sale": 0.0,
+        "borrowing": 0.0
+      },
+      "sale_preserving_feasible_pair": {
+        "feasible": true,
+        "asset_sale": 0.0,
+        "borrowing": 0.0,
+        "liquidity_margin": 0.04166666666666663,
+        "funding_margin": 0.10000000000000009
+      },
+      "minimum_sale_amount": 0.0,
+      "borrowing_associated_with_minimum_sale_amount": 0.0,
+      "explanation": "Bank-input algebraic constraint check only; no bank-specific HJB optimization or default recalibration."
     },
     "minimum_regulatory_actions": {
       "immediate_hqla_gap": 0.0,
       "stable_funding_increase": 0.0,
       "minimum_feasible_asset_sale": 0.0,
-      "minimum_feasible_borrowing": 0.0
+      "borrowing_paired_with_minimum_sale": 0.0
     },
     "exit_actions_to_target_pd": {
       "target_pd": 0.2,
       "capital_only": {
-        "target_wealth_ratio": 1.500697350069735,
-        "capital_injection": 10041.841004184098
+        "target_wealth_ratio": 1.4910196033010812,
+        "capital_injection": 9461.176198064873
       },
       "liquidity_only": {
         "target_liquidity_state": null,
@@ -133,7 +162,7 @@
         "npl_reduction": null
       },
       "combined_minimum_effort": {
-        "target_default_probability": 0.1588415482850817,
+        "target_default_probability": 0.15946400573792202,
         "target_wealth_ratio": 1.5476190476190474,
         "target_liquidity_state": 0.9583333333333334,
         "target_credit_state": 0.1,
@@ -148,7 +177,7 @@
       "liquidity_clipped": false,
       "credit_clipped": false
     },
-    "interpretation_warning": "Model-implied screening result; not a legal insolvency declaration, supervisory rating, or investment recommendation. Re-estimate parameters and independently validate before high-stakes use."
+    "interpretation_warning": "Conditional, frozen-reference-surface diagnostic. Bank-specific LCR/NSFR slack and capacities are checked separately; the reported HJB risk and reference-grid policy are NOT calibrated or reoptimized for this bank. No legal insolvency determination or implementable policy recommendation."
   },
   "adverse_assessment": {
     "bank_name": "Illustrative bank - adverse",
@@ -163,28 +192,57 @@
       "nsfr": 0.9411764705882353,
       "equity_to_minimum": 1.1
     },
-    "default_probability": 0.9151764884654465,
-    "survival_probability": 0.08482351153455348,
+    "default_probability": 0.9169583501165934,
+    "survival_probability": 0.08304164988340657,
     "region": "insolvency_region",
-    "region_label": "Model-implied insolvency region",
+    "region_label": "High-risk reference-HJB region",
     "regulatory_breach": true,
+    "reference_absorbed": false,
+    "bank_input_hard_event": false,
     "breaches": {
       "equity": false,
       "lcr": true,
       "nsfr": true,
       "control_infeasible": false
     },
-    "optimal_policy": {
-      "asset_sale_ratio_to_hqla": 0.4095278968657728,
-      "borrowing_ratio_to_hqla": 0.3571602912030339,
-      "asset_sale_amount": 37676.56651165109,
-      "borrowing_amount": 32858.74679067912
+    "reference_policy_diagnostic": {
+      "interpolated_grid_sale": 0.4095278968657728,
+      "interpolated_grid_borrowing": 0.3571602912030339,
+      "reference_constraint_repaired": {
+        "feasible": true,
+        "asset_sale": 0.4095278968657728,
+        "borrowing": 0.35716029120303383,
+        "liquidity_margin": 0.0,
+        "funding_margin": 0.029509236603007083
+      },
+      "interpretation": "Grid interpolation is not necessarily admissible and is not a pointwise HJB reoptimization."
+    },
+    "bank_specific_control_feasibility": {
+      "feasible": true,
+      "stable_funding_slack": -0.05882352941176472,
+      "maximum_sale_to_hqla": 1.0,
+      "maximum_borrowing_to_hqla": 0.6956521739130435,
+      "minimum_sale_pair": {
+        "feasible": true,
+        "asset_sale": 0.49573742540494453,
+        "borrowing": 0.28819266837169644
+      },
+      "sale_preserving_feasible_pair": {
+        "feasible": true,
+        "asset_sale": 0.49573742540494453,
+        "borrowing": 0.28819266837169644,
+        "liquidity_margin": 0.0,
+        "funding_margin": 0.0
+      },
+      "minimum_sale_amount": 45607.843137254895,
+      "borrowing_associated_with_minimum_sale_amount": 26513.725490196073,
+      "explanation": "Bank-input algebraic constraint check only; no bank-specific HJB optimization or default recalibration."
     },
     "minimum_regulatory_actions": {
       "immediate_hqla_gap": 63000,
       "stable_funding_increase": 40000,
-      "minimum_feasible_asset_sale": 35866.666666666664,
-      "minimum_feasible_borrowing": 34306.666666666664
+      "minimum_feasible_asset_sale": 45607.843137254895,
+      "borrowing_paired_with_minimum_sale": 26513.725490196073
     },
     "exit_actions_to_target_pd": {
       "target_pd": 0.2,
@@ -202,7 +260,7 @@
         "npl_reduction": null
       },
       "combined_minimum_effort": {
-        "target_default_probability": 0.18122612472284727,
+        "target_default_probability": 0.18853518848539103,
         "target_wealth_ratio": 1.7428571428571429,
         "target_liquidity_state": 1.3635869565217391,
         "target_credit_state": 0.18,
@@ -217,7 +275,7 @@
       "liquidity_clipped": false,
       "credit_clipped": false
     },
-    "interpretation_warning": "Model-implied screening result; not a legal insolvency declaration, supervisory rating, or investment recommendation. Re-estimate parameters and independently validate before high-stakes use."
+    "interpretation_warning": "Conditional, frozen-reference-surface diagnostic. Bank-specific LCR/NSFR slack and capacities are checked separately; the reported HJB risk and reference-grid policy are NOT calibrated or reoptimized for this bank. No legal insolvency determination or implementable policy recommendation."
   },
   "interpretation_warning": "Research model output, not a legal insolvency declaration or supervisory rating."
 }

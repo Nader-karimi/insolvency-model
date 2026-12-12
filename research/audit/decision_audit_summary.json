@@ -1,0 +1,39 @@
+{
+  "solver_equivalence_max_error": 5.551115123125783e-16,
+  "n_states": 88536,
+  "n_changed": 3904,
+  "mean_abs_pd_change": 0.021811488590838344,
+  "max_abs_pd_change": 0.04723970282553802,
+  "threshold_crossings": {
+    "0.2": 2009,
+    "0.5": 1895
+  },
+  "n_boundary_pairs": 1581,
+  "boundary": {
+    "0.2": {
+      "paired": 992,
+      "C3_only": 0,
+      "C4_only": 31,
+      "neither": 558,
+      "mean_abs": 0.04597624586626419,
+      "max_abs": 0.30358658672098393,
+      "median_signed": -0.03191807973569516
+    },
+    "0.5": {
+      "paired": 1271,
+      "C3_only": 0,
+      "C4_only": 31,
+      "neither": 279,
+      "mean_abs": 0.02944172955228078,
+      "max_abs": 0.24338792778608154,
+      "median_signed": -0.016693209477633975
+    }
+  },
+  "max_gain_state": [
+    1.148698354997035,
+    1.126301711110831,
+    0.01
+  ],
+  "policy_grid_max_gain_pp": 0.05656300254552882,
+  "policy_grid_mean_gain_pp": 0.0024864966436761093
+}

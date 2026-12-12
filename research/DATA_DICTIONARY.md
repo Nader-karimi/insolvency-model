@@ -43,3 +43,7 @@ Institution-specific inputs required for a future external prediction study incl
 ## Figure 6–7 scenario
 
 The exact **separate HJB** state trajectory, physical conversion, exogenous shocks and month-9 intervention are in `figure6_7_scenario.json` and `model_outputs_v4/stress_trajectory.csv`. Figure 7 is a two-dimensional projection over a fixed-equity slice; probabilities at path points are evaluated at their true varying three-dimensional states. Neither panel uses the current Streamlit default inputs or the Streamlit heuristic boundary.
+
+## Decision and boundary outputs
+
+`audit/decision_transition.csv`, `decision_stability_states.csv`, `decision_boundaries.csv`, `decision_policy_comparison.csv`, `decision_bank_boundaries.csv` and `decision_audit_summary.json` provide the complete C3/C4 comparison. In `decision_bank_boundaries.csv`, `w_production`, `w_C3` and `w_C4` use the same piecewise-linear capital crossing; an empty field means the target is not attained in the solved domain. The exact capacity-face check is applied to successor values and off-grid probabilities. `bank_input_hard_event` concerns the algebraic constraints of the supplied bank, whereas `reference_absorbed` includes the regular first-passage face of the reference dynamics.

@@ -5,7 +5,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from operational_model import load_solution, interpolate_solution, _trilinear
+from operational_model import load_solution, interpolate_solution, _trilinear, feasible_policy_adjustment
 ROOT=Path(__file__).resolve().parent
 TARGET=ROOT/'paper_assets/v4/05_phase_portrait_and_stress_path.png'
 
@@ -16,8 +16,10 @@ def build_figure(target=TARGET):
  L,D=np.meshgrid(np.linspace(.65,2.25,30),np.linspace(.035,.24,24))
  pts=np.c_[np.full(L.size,1.45),L.ravel(),D.ravel()]
  pdv=interpolate_solution(sol,pts).reshape(L.shape)
- sale=_trilinear((sol.wealth_grid,sol.liquidity_grid,sol.credit_grid),
-                  np.nan_to_num(sol.optimal_asset_sale),pts,False).reshape(L.shape)
+ sale_raw=_trilinear((sol.wealth_grid,sol.liquidity_grid,sol.credit_grid),
+                  np.nan_to_num(sol.optimal_asset_sale),pts,False)
+ sale=np.array([feasible_policy_adjustment(a,l,p)['asset_sale']
+                for a,l in zip(sale_raw,pts[:,1])]).reshape(L.shape)
  U=p.mu_liquidity*L;V=(p.mu_credit+p.fire_sale_credit_feedback*sale)*D
  mag=np.hypot(U,V)
  plt.rcdefaults(); plt.rcParams.update({'font.family':'DejaVu Sans','font.size':9,'axes.titlesize':11,'axes.facecolor':'white','figure.facecolor':'white'})

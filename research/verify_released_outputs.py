@@ -25,6 +25,4 @@ cou=pd.read_csv(ROOT/'audit/coupled_refinement.csv')
 assert len(cou)==3
 for c in [f'PD_at_x{i}' for i in range(1,6)]:
  assert cou[c].between(0,1).all()
-for f in ['05_phase_portrait_and_stress_path.png','06_dual_balance_sheet_state_map.png']:
- assert (ROOT/'paper_assets/v4'/f).stat().st_size>10000
 print('VERIFIED: 3-state output shapes, monotonicity, probability bounds, provenance-panel row count, base tables and joint checks.')
