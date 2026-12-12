@@ -17,7 +17,7 @@ import streamlit as st
 from scenario_engine import Scenario,stress
 from hjb_dashboard import (in_domain,pd_at,risk_slice,policy_slice,
                            boundary_surface,risk_vs_capital,local_counterfactuals)
-from research.operational_model import (load_solution,minimum_feasible_controls)
+from research.operational_model import (load_solution,minimum_feasible_controls,liquidity_absorbed,liquidity_capacity,absorbed_points,capital_boundary,probability_category)
 from policy_diagnostics import policy_diagnostic, zero_borrowing_alternative
 
 ROOT=Path(__file__).resolve().parent
@@ -80,6 +80,7 @@ lam=NCOF/lcr_hqla
 d=hd
 model_pd=pd_at(solution,w,lam,d)
 calibration=solution.parameters
+reference_absorbed=bool(absorbed_points(np.array([[w,lam,d]]),calibration)[0])
 
 # Helpers
 PLOT=dict(template='plotly_white',margin=dict(l=35,r=18,t=35,b=35),height=440,
@@ -196,13 +197,14 @@ with tab_h:
     c2.metric('Inverse LCR λ = NCOF / HQLA',f'{lam:.3f}')
     c3.metric('Credit state d',f'{d:.3f}')
     c4.metric('Model-implied 1-year boundary probability',f'{100*model_pd:.1f}%' if model_pd is not None else 'Outside domain')
-    if w<=1 or not feas['feasible']:
-        st.error('Absorbing state in the HJB model: minimum equity threshold or reference-model control infeasibility. This is not a legal insolvency determination.')
-    if not in_bounds and w>1 and feas['feasible']:
+    if reference_absorbed:
+        st.error('Absorbing state in the HJB model: minimum equity threshold or the reference liquidity-capacity exit face (including its endpoint under positive liquidity volatility). This is not a legal insolvency determination.')
+    if not in_bounds and not reference_absorbed:
         st.warning('One or more coordinates are outside the numerical HJB domain; no model probability is extrapolated. The risk contour remains a reference slice.')
-    elif model_pd is not None and w>1 and feas['feasible']:
-        text='model-implied high-risk region' if model_pd>=.5 else ('model warning zone' if model_pd>=.2 else 'lower modeled-risk region')
+    elif model_pd is not None:
+        text={'insolvency_region':'model-implied high-risk region','warning':'model warning zone','safe':'lower modeled-risk region'}[probability_category(model_pd,calibration)]
         st.caption(f'Illustrative classification: **{text}** (50% high-risk and 20% warning thresholds are author-selected, not regulatory).')
+    st.caption(f'Current reference input LCR = {100/lam:.1f}%; LCR below 100%: {"yes" if lam>1 else "no"}. This flag is separate from the probability category. Bank-specific NSFR is not inferred from the scenario buffer.')
     c1,c2=st.columns(2)
     w_slice=float(np.clip(w,solution.wealth_grid[0],solution.wealth_grid[-1]))
     with c1:
@@ -215,27 +217,27 @@ with tab_h:
         f.add_trace(go.Contour(x=solution.liquidity_grid,y=solution.credit_grid,z=z,
             contours=dict(start=alpha,end=alpha,size=1e-4,coloring='none'),line=dict(color='#07182F',width=3),
             showscale=False,name=f'{alpha:.0%} model contour'))
+        f.add_vline(x=liquidity_capacity(calibration),line_dash='dot',line_color='#444')
         f=fig_theme(f,f'HJB PD slice at w={w_slice:.2f}','Inverse LCR λ','NPL ratio d')
         f.update_layout(legend=dict(orientation='h',x=0,y=-.22,bgcolor='rgba(255,255,255,0)'),
                         height=485,margin=dict(l=35,r=45,t=40,b=95))
         st.plotly_chart(f,use_container_width=True)
-        explanation(f'This chart evaluates the numerical HJB solution at fixed normalized equity w={w_slice:.2f}. The contour marks a {alpha:.0%} model-implied threshold. Redder areas represent higher conditional first-passage probability. A marker outside the solved domain cannot be assigned a numerical probability.')
+        explanation(f'This chart evaluates the numerical HJB solution at fixed normalized equity w={w_slice:.2f}. The contour marks a {alpha:.0%} model-implied threshold. Redder areas represent higher conditional first-passage probability. The dotted vertical line marks the exact liquidity absorption face; the smooth contour is a grid visualization. Exact-input probability is shown above. No interior probability is extrapolated outside the solved domain.')
     with c2:
         boundary=boundary_surface(solution,alpha)
         f=go.Figure(go.Heatmap(x=solution.liquidity_grid,y=solution.credit_grid,z=boundary,
             colorscale='Viridis',colorbar=dict(title='Required w'),hoverongaps=False))
         # Grey squares distinguish intrinsically infeasible controls from feasible
         # locations whose risk target is unattainable within the finite wealth grid.
-        infeas=np.array([not minimum_feasible_controls(float(z),calibration)['feasible']
-                         for z in solution.liquidity_grid])
+        infeas=liquidity_absorbed(solution.liquidity_grid,calibration)
         if np.any(infeas):
             zmask=np.where(infeas[None,:],1.0,np.nan) * np.ones_like(boundary)
             f.add_trace(go.Heatmap(x=solution.liquidity_grid,y=solution.credit_grid,z=zmask,
                  zmin=0,zmax=1,showscale=False,colorscale=[[0,'#888f9c'],[1,'#888f9c']],
-                 hovertemplate='Control infeasible in reference model<extra></extra>'))
+                 hovertemplate='Reference liquidity absorption<extra></extra>'))
         f.add_trace(go.Scatter(x=[lam],y=[d],mode='markers',marker=dict(symbol='x',size=11,color='white',line=dict(width=2,color='#07182F')),name='Input liquidity/credit'))
         st.plotly_chart(fig_theme(f,f'Capital buffer for {alpha:.0%} model target','Inverse LCR λ','NPL ratio d'),use_container_width=True)
-        explanation('Colors show the first discrete capital grid point attaining the selected HJB risk target. Grey cells have no admissible reference-model controls. White/blank cells have feasible controls but do not attain the selected target within the finite computed capital grid; they are NOT zero-capital requirements.')
+        explanation('Colors show the first piecewise-linear capital crossing attaining the selected HJB risk target. Grey cells are on or beyond the reference liquidity absorbing face. White/blank cells do not attain the target within the finite computed capital grid; they are NOT zero-capital requirements.')
     with st.expander('Explore the three-dimensional model boundary', expanded=True):
         boundary_3d=boundary_surface(solution,alpha)
         f3=go.Figure(go.Surface(x=solution.liquidity_grid, y=solution.credit_grid,
@@ -247,26 +249,33 @@ with tab_h:
                          scene_camera=dict(eye=dict(x=1.50,y=1.48,z=1.25)),
                          template='plotly_white',height=480,margin=dict(l=0,r=0,t=42,b=0))
         st.plotly_chart(f3,use_container_width=True)
-        explanation('The height is the smallest grid value of normalized capital that meets the selected conditional model-risk threshold for each liquidity–credit pair. Holes mean the target cannot be met within the solved capital grid. This is a surface of a numerical reference model, not a legal insolvency surface for observed banks.')
+        explanation('The height is the piecewise-linear crossing of normalized capital that meets the selected conditional model-risk threshold for each liquidity–credit pair. Holes mean the target cannot be met within the solved capital grid. This is a surface of a numerical reference model, not a legal insolvency surface for observed banks.')
     c1,c2=st.columns(2)
     with c1:
         wp,pol,sale,borrow=policy_slice(solution,w_slice)
         f=go.Figure(go.Heatmap(x=solution.liquidity_grid,y=solution.credit_grid,z=pol,
             zmin=-.5,zmax=3.5,colorscale=[[0,'#2fa987'],[.249,'#2fa987'],[.25,'#5a8dee'],[.499,'#5a8dee'],[.5,'#efa95d'],[.749,'#efa95d'],[.75,'#7b8193'],[1,'#7b8193']],
-            colorbar=dict(tickvals=[0,1,2,3],ticktext=['No action','Borrow','Sale','Infeasible'])))
+            colorbar=dict(tickvals=[0,1,2,3],ticktext=['No action','Borrow','Sale','Absorbed'])))
         if in_bounds:
             f.add_trace(go.Scatter(x=[lam],y=[d],mode='markers',
                        marker=dict(size=12,color='#101b34',symbol='x'),
                        name='User input (policy from nearest grid node)'))
         st.plotly_chart(fig_theme(f,f'HJB policy regimes (nearest w grid = {wp:.2f})','Inverse LCR λ','NPL ratio d'),use_container_width=True)
-        explanation('Color indicates the optimizer’s regime in the reference constrained HJB: no additional action, borrowing, positive asset sales, or infeasible controls. Colors are reported at the nearest wealth grid level (no categorical interpolation); the solver optimizes over its discretized sale choices with the minimum feasible borrowing associated with each choice. Policy selections are conditional on assumed parameters, not individualized financial advice.')
+        explanation('Color indicates the optimizer’s regime in the reference constrained HJB: no additional action, borrowing, positive asset sales, or an absorbing state. Colors are reported at the nearest wealth grid level (no categorical interpolation); the solver optimizes over its discretized sale choices with the minimum feasible borrowing associated with each choice. Policy selections are conditional on assumed parameters, not individualized financial advice.')
     with c2:
         wg,pg=risk_vs_capital(solution,lam,d)
         f=go.Figure(go.Scatter(x=wg,y=pg,mode='lines+markers',line=dict(color='#2367d8',width=3),name='Model PD'))
         f.add_hline(y=alpha,line_color='#c73949',line_dash='dash')
         if in_bounds:f.add_vline(x=w,line_color='#07182F',line_dash='dot')
+        target_w=capital_boundary(wg,pg,alpha) if np.isfinite(pg).all() else None
+        if target_w is not None:
+            f.add_vline(x=target_w,line_color='#279568',line_dash='dash')
         f.update_yaxes(tickformat='.0%',range=[0,1])
         st.plotly_chart(fig_theme(f,'Model risk versus normalized capital','Equity / minimum required equity','Conditional one-year risk'),use_container_width=True)
+        if target_w is not None and in_bounds:
+            st.caption(f'First interpolated capital crossing: w = {target_w:.4f}; additional equity from current state: {max(0.,target_w*Emin-E):,.2f} in input monetary units (static reference target).')
+        elif np.isfinite(pg).all():
+            st.caption('The target is not attained within the solved capital domain.')
         explanation('Holding inverse LCR, NPL and the model calibration fixed, the curve isolates how the solved conditional boundary probability changes with additional equity buffer. It does not forecast actual defaults in a bank sample.')
     st.subheader('Why does the model assign this risk? — one-factor diagnostics')
     comparisons=local_counterfactuals(solution,w,lam,d, .10)
@@ -295,8 +304,8 @@ with tab_h:
     f.add_vline(x=lam,line_dash='dash',line_color='#444')
     st.plotly_chart(fig_theme(f,'LCR–NSFR control pair at minimum feasible sale','Inverse LCR λ',
                                    'Control intensity (fraction of eligible HQLA)'),use_container_width=True)
-    explanation('The blue series is the smallest sale intensity satisfying BOTH simplified constraints and control-capacity limits. The red series is the borrowing paired with that smallest sale, NOT the smallest borrowing possible across all admissible pairs. Larger sales can sometimes allow less borrowing. Gaps mean no pair satisfies the reference constraints. These are mathematical model constraints, not official Basel regulatory computations.')
-    if feas['feasible'] and w>1 and in_bounds:
+    explanation('The blue series is the smallest sale intensity satisfying BOTH simplified constraints and control-capacity limits. The red series is the borrowing paired with that smallest sale, NOT the smallest borrowing possible across all admissible pairs. Larger sales can sometimes allow less borrowing. Gaps mean no pair satisfies the reference constraints. An algebraic pair at the capacity endpoint does not imply a continuing HJB policy. These are mathematical model constraints, not official Basel regulatory computations.')
+    if feas['feasible'] and not reference_absorbed and in_bounds:
         st.info(f'Minimum-sale feasible pair at the EXACT input λ={lam:.3f}: '
                 f'a={feas["asset_sale"]:.4f}, associated b={feas["borrowing"]:.4f}. '
                 f'Using eligible HQLA {lcr_hqla:,.0f}, the mathematical scaling equivalents are '
@@ -330,16 +339,17 @@ with tab_h:
                     st.warning('The grid-selected sale cannot be safely converted into a feasible exact-input pair under the reference capacity constraints; no suggested action is displayed.')
             else:
                 st.warning('There is no finite stored policy at the nearest numerical grid state.')
-    elif w<=1 or not feas['feasible']:
-        st.warning('Absorbing or control-infeasible reference state: no locally feasible intervention is reported.')
+    elif reference_absorbed:
+        st.warning('Absorbing reference state: no continuing HJB policy is reported, even if an algebraic pair exists at the capacity endpoint.')
     else:
         st.warning('State is outside the solved HJB grid: no grid-optimal action is reported or extrapolated.')
     st.caption(f'Reference parameters: T={calibration.horizon_years:g} year; σw={calibration.wealth_volatility:.2f}, σλ={calibration.sigma_liquidity:.2f}, σd={calibration.sigma_credit:.2f}, ρ={calibration.liquidity_credit_correlation:.2f}, φ={calibration.fire_sale_credit_feedback:.2f}, s0={calibration.stable_funding_buffer:.2f}, ā={calibration.max_asset_sale:.2f}, b̄={calibration.max_borrowing:.2f}.')
 
 with tab_c:
     st.subheader('Definitions, numerical verification and data scope')
-    st.markdown('**Reference risk:** minimum model-admissible one-year probability of hitting normalized equity `w ≤ 1` or a reference control-infeasibility boundary, given the stated mathematical and computational assumptions. The 20% and 50% thresholds are visualization choices, not observed default rates.')
+    st.markdown('**Reference risk:** minimum model-admissible one-year probability of hitting normalized equity `w ≤ 1` or the reference liquidity-capacity exit face, given the stated mathematical and computational assumptions. The 20% and 50% thresholds are visualization choices, not observed default rates.')
     st.markdown('**Two different representations:** the first tab uses a discrete balance-sheet shock and a legacy heuristic contour. The second tab reads the released numerical **three-state HJB grid**. Streamlit inputs cannot convert annual public CODAL accounting proxies into official LCR, NSFR or regulatory NPL without granular regulatory disclosures.')
+    st.markdown(f'**Absorbing convention:** reference liquidity capacity λ = {liquidity_capacity(calibration):.2f}; the endpoint is absorbing under positive liquidity volatility. Successor endpoints are checked before interpolation; within-step crossings are not fully resolved.')
     st.markdown('**Numerical limits:** the computation exhibits material time/space resolution sensitivity under some tested refinements. The plotted surface is therefore a conditional numerical approximation, not a certified convergence-accurate default probability or an externally calibrated predictive score.')
     st.markdown('**Validation status at a glance**')
     st.dataframe(pd.DataFrame([
@@ -375,11 +385,19 @@ with tab_c:
             **{f'pd_{i}':f'Model PD test {i+1}' for i in range(5)},
         }),use_container_width=True,hide_index=True)
         st.caption('Independent checks alter one setting at a time. The strong time-step sensitivity means the reported probabilities remain numerical approximations, not certified risk forecasts.')
-    st.markdown('**Reproducibility:** all manuscript figures, numerical tables, source code, parameter files, processed public accounting proxies, and controlled regression checks are in the `research/` directory. The online dashboard is a presentation layer, not a substitute for this numerical archive.')
+    with st.expander('Second-revision decision audit'):
+        audit=json.loads((ROOT/'research/audit/decision_audit_summary.json').read_text())
+        st.write(f"C3/C4 comparison: {audit['n_changed']:,} of {audit['n_states']:,} common states changed probability category ({100*audit['n_changed']/audit['n_states']:.2f}%). The augmented optimizer’s maximum gain over minimum sale is {audit['policy_grid_max_gain_pp']:.5f} percentage points. Neither result certifies mesh-independent accuracy.")
+        st.dataframe(pd.read_csv(ROOT/'research/audit/decision_bank_boundaries.csv'),use_container_width=True,hide_index=True)
+    st.markdown('**Reproducibility:** manuscript figures are in `generated_figures/`, numerical sources and tests in `research/`, and the root `run_reproduction.py` provides the manuscript figure/table entry points. The online dashboard is a presentation layer, not a substitute for this numerical archive.')
     st.download_button('Download current scenario and HJB coordinates (JSON)',
         data=json.dumps({'scenario':asdict(s),'scenario_result':result,
            'hjb_reference_coordinates':{'w':w,'lambda':lam,'d':d},
            'hjb_conditional_probability':model_pd,
+           'hjb_probability_category':probability_category(model_pd,calibration) if model_pd is not None else None,
+           'hjb_reference_absorbed':reference_absorbed,
+           'lcr_breach':lam>1,
+           'bank_specific_nsfr_breach':None,
            'hjb_parameters':asdict(calibration),
            'warning':'Illustrative scenario only; not external prediction or legal insolvency'},indent=2),
         file_name='bank_scenario_reproducibility.json',mime='application/json')

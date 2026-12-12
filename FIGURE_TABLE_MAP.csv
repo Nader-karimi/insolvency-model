@@ -1,0 +1,28 @@
+type,number,title,script_or_code,data_source,page_in_clean_pdf
+Figure,1,Workflow and scientific input architecture,research/reproduce_figure1.py :: build_figure,Code-defined flow; no numerical file,4
+Figure,2,Six-bank public accounting proxy,research/generate_operational_outputs.py :: plot_public_bank_panel,research/data/processed/bank_year_metrics.csv; research/data/processed/qc_checks.csv; research/audit/public_panel_completeness.json,9
+Figure,3,Model HJB risk slices,research/generate_operational_outputs.py :: plot_risk_slices,research/model_outputs_v4/operational_survival_solution.npz,25
+Figure,4,Three-dimensional capital threshold,research/generate_operational_outputs.py :: plot_boundary_surface,research/model_outputs_v4/operational_survival_solution.npz; research/model_outputs_v4/operational_boundaries.csv,26
+Figure,5,Reference-grid policy regime map,research/generate_operational_outputs.py :: plot_policy_map,research/model_outputs_v4/operational_survival_solution.npz,27
+Figure,6,Controlled drift and stress/remediation path,research/reproduce_figure6.py :: build_figure,research/model_outputs_v4/operational_survival_solution.npz; research/model_outputs_v4/stress_trajectory.csv; research/figure6_7_scenario.json,28
+Figure,7,Synthetic joint-stress state map (not dashboard),research/reproduce_figure7.py :: build_figure,research/model_outputs_v4/operational_survival_solution.npz; research/model_outputs_v4/stress_trajectory.csv; research/figure6_7_scenario.json,29
+Figure,8,Numerical grid comparison,research/generate_operational_outputs.py :: plot_convergence,research/model_outputs_v4/operational_convergence.csv,31
+Figure,9,Held-out HJB surrogate validation,research/generate_operational_outputs.py :: plot_surrogate,research/model_outputs_v4/operational_surrogate_validation.csv; research/model_outputs_v4/operational_summary.json,38
+Figure,10,Model parameter sensitivity,research/generate_operational_outputs.py :: plot_sensitivity,research/model_outputs_v4/operational_sensitivity.csv,39
+Figure,11,Capital targets across three grids and production-grid joint adjustments,research/generate_operational_outputs.py :: plot_exit_actions,research/model_outputs_v4/sample_bank_assessments.json; research/audit/decision_bank_boundaries.csv,42
+Table,1,Input contract and transformations,Manuscript definitions,../Journal_Submission/Manuscript.tex,7
+Table,2,Data layer roles,Manuscript definitions,../Journal_Submission/Manuscript.tex,8
+Table,3,Discrete backward recursion for absorbing-boundary HJB,research/operational_model.py :: solve_survival_hjb,research/operational_model.py; research/cached_solver.py,19
+Table,4,Illustrative parameters,research/operational_model.py :: OperationalParameters,research/model_outputs_v4/operational_summary.json,24
+Table,5,Numerical diagnostics,research/generate_operational_outputs.py :: run_numerical_diagnostics,research/model_outputs_v4/operational_summary.json,30
+Table,6,Reference refinement,research/generate_operational_outputs.py :: run_numerical_diagnostics,research/model_outputs_v4/operational_convergence.csv,30
+Table,7,Control/time/space/domain tests,research/audit/run_independent_checks.py,research/audit/numerical_controls_time.csv; research/audit/numerical_domain.csv,31
+Table,8,Joint-refinement tests,research/audit/consistent_refinement.py,research/audit/consistent_refinement.csv; research/audit/coupled_refinement.csv (alternative sequence),32
+Table,9,Probability category transitions,research/audit/revision2_decision_audit.py,research/audit/decision_transition.csv; research/audit/decision_stability_states.csv,33
+Table,10,Capital boundary sensitivity,research/audit/revision2_decision_audit.py,research/audit/decision_boundaries.csv; research/audit/decision_audit_summary.json,34
+Table,11,Closed-form special-case test,research/audit/analytical_benchmark.py,research/audit/analytical_benchmark.csv,35
+Table,12,Minimum feasible sale policy comparison,research/audit/revision2_decision_audit.py,research/audit/decision_policy_comparison.csv; research/audit/decision_audit_summary.json,36
+Table,13,Surrogate holdout results,research/generate_operational_outputs.py :: fit_operational_surrogate,research/model_outputs_v4/operational_summary.json; research/model_outputs_v4/operational_surrogate_validation.csv,38
+Table,14,Synthetic bank assessments,research/operational_model.py :: evaluate_bank,research/model_outputs_v4/sample_bank_inputs.csv; research/model_outputs_v4/sample_bank_assessments.json; research/audit/decision_policy_comparison.csv; research/audit/decision_bank_boundaries.csv,40
+Table,15,Synthetic one-factor diagnosis,research/counterfactual_risk_attribution.py,research/model_outputs_v4/model_counterfactual_risk_attribution.csv,42
+Table,16,Model governance controls,Manuscript methodological discussion,../Journal_Submission/Manuscript.tex,44
